@@ -1,0 +1,34 @@
+name: Sync MLflow Space
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'app/mlflow/**'
+      - '.github/workflows/sync-mlflow-space.yml'
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Push to HuggingFace Space
+        env:
+          HF_MLFLOW_TOKEN: ${{ secrets.HF_MLFLOW_TOKEN }}
+          SPACE_DIR: ${{ runner.temp }}/space
+        run: |
+          mkdir -p $SPACE_DIR
+          cp -r app/mlflow/. $SPACE_DIR
+          cd $SPACE_DIR
+          git init -b main
+          git config user.email "ci@github.com"
+          git config user.name "GitHub Actions"
+          git add .
+          git commit -m "Sync from GitHub – ${{ github.sha }}"
+          git push --force \
+            "https://YoannRobert:${HF_MLFLOW_TOKEN}@huggingface.co/spaces/YoannRobert/access-it-mlflow" \
+            main
