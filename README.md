@@ -188,7 +188,7 @@ Toutes les commandes se lancent depuis la racine du dépôt.
 | `python scripts/sync_cache.py {pull,push}` | synchronisation des pages du cache avec S3 (5 archives conservées) |
 | `python scripts/extract_upcoming_entries.py` | engagés des courses à venir, à partir du lendemain de la dernière course (`--start-date`, `--output FICHIER`) |
 | `python scripts/forecast_upcoming_races.py --entries FICHIER` | prévision des places des engagés (`--output FICHIER`) ; demande l'extra `ml` |
-| `python scripts/export_upcoming_entries_and_forecasts_to_s3_bucket.py --entries FICHIER --forecasts FICHIER` | envoi des engagés et des prévisions sur S3 (100 de chaque sorte conservés) |
+| `python scripts/export_upcoming_entries_and_forecasts_to_s3_bucket.py --entries FICHIER --forecasts FICHIER` | envoi des engagés et des prévisions sur S3 (200 de chaque sorte conservés) |
 | `python scripts/check_startlist_matches.py` | contrôle des identifications de secours des listes d'engagés (lecture seule) |
 | `python scripts/prune_stale_rows.py` | simulation du nettoyage des coureurs obsolètes ; `--apply` pour supprimer |
 | `python -m access_it.etl.load.schema {create,drop,reset}` | création, suppression ou réinitialisation des tables |

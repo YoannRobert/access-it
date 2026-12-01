@@ -52,7 +52,7 @@ if TYPE_CHECKING:
 
 ENTRIES_KEYS = KeyPattern(prefix="entries", stem="entries", suffix=".parquet")
 FORECASTS_KEYS = KeyPattern(prefix="forecasts", stem="forecasts", suffix=".parquet")
-KEEP_FILES = 100
+KEEP_FILES = 200
 
 logger = logging.getLogger(__name__)
 
