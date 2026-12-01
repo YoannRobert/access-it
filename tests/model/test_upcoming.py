@@ -95,6 +95,16 @@ def test_output_holds_the_entries_only_without_finish_rank():
     assert "finish_rank" not in forecasts.columns
 
 
+def test_entries_of_ranked_races_are_forecast_once():
+    races, rankings = make_results(RESULT_DATES)
+    entries = rankings[rankings["race_id"].isin(["r3", "r4"])].merge(
+        races[["race_id", "race_date"]].astype({"race_date": "datetime64[ns]"})
+    )
+    forecasts = forecast_upcoming_entries(races, rankings, entries)
+    assert forecasts["race_id"].value_counts().to_dict() == {"r3": 20, "r4": 20}
+    assert not forecasts.duplicated(["race_id", "rider_id"]).any()
+
+
 def test_columns_of_the_entries_and_the_features_are_kept():
     races, rankings = make_results(RESULT_DATES)
     forecasts = forecast_upcoming_entries(races, rankings, make_upcoming(["2024-09-01"]))

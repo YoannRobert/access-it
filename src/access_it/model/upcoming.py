@@ -16,10 +16,12 @@ pages). Rules:
   for the riders seen in few races: forecast_place_probabilities of the
   forecasts module, with the same window_months and its activity features,
   forecasts in one call the entries and the rows of the history from the
-  earliest race date minus window_months to the eve of the latest race date;
-  recalibrate_place_probabilities of the forecasts module, with the same
-  window_months, then recalibrates them from the earliest race date, and only
-  the rows of the entries are kept (see their docstrings);
+  earliest race date minus window_months to the eve of the latest race date,
+  except the races of the entries (entries of past races, such as their
+  ranked riders, are thus forecast once); recalibrate_place_probabilities of
+  the forecasts module, with the same window_months, then recalibrates them
+  from the earliest race date, and only the rows of the entries are kept (see
+  their docstrings);
 - without few_races_correction, the probabilities and the ranks are given by
   forecast_place_probabilities with the same window_months, without the
   activity features and without recalibration (the forecast before the
@@ -121,6 +123,7 @@ def forecast_upcoming_entries(
     past_rows = history[
         (history["race_date"] >= race_dates.min() - pd.DateOffset(months=window_months))
         & (history["race_date"] < race_dates.max())
+        & ~history["race_id"].isin(entries["race_id"])
     ]
     forecasts = forecast_place_probabilities(
         history, pd.concat([past_rows, upcoming], ignore_index=True), window_months
