@@ -11,7 +11,8 @@ from access_it.features.examples import (
     ACTIVITY_FEATURES, FEATURES, build_race_eve_features
 )
 from access_it.model.forecasts import (
-    PROBABILITY_COLUMNS, RANK_COLUMNS, RAW_PROBABILITY_COLUMNS, forecast_place_probabilities
+    PROBABILITY_COLUMNS, RANK_COLUMNS, RAW_PROBABILITY_COLUMNS, forecast_place_probabilities,
+    recalibrate_place_probabilities,
 )
 from access_it.model.upcoming import forecast_upcoming_entries
 
@@ -53,15 +54,45 @@ OUTPUT_COLUMNS = [
 ]
 
 
-def test_output_is_the_chain_of_the_features_and_the_forecast():
+def test_output_is_the_chain_of_the_features_the_forecast_and_the_recalibration():
+    races, rankings = make_results(RESULT_DATES)
+    entries = make_upcoming(["2024-09-01", "2024-09-08"])
+    history = build_race_eve_features(
+        races, rankings, select_forecast_entries(races, rankings, 2024, "2023-01-01")
+    )
+    past_rows = history[
+        (history["race_date"] >= "2023-09-01") & (history["race_date"] < "2024-09-08")
+    ]
+    upcoming = build_race_eve_features(races, rankings, entries)
+    forecasts = forecast_place_probabilities(
+        history, pd.concat([past_rows, upcoming], ignore_index=True)
+    )
+    recalibrated = recalibrate_place_probabilities(forecasts, "2024-09-01")
+    expected = recalibrated[recalibrated["race_id"].str.startswith("vpc-")].reset_index(
+        drop=True
+    )[OUTPUT_COLUMNS]
+    pd.testing.assert_frame_equal(forecast_upcoming_entries(races, rankings, entries), expected)
+
+
+def test_without_correction_the_output_is_the_former_chain():
     races, rankings = make_results(RESULT_DATES)
     entries = make_upcoming(["2024-09-01", "2024-09-08"])
     past_entries = select_forecast_entries(races, rankings, 2024, "2023-09-01")
     expected = forecast_place_probabilities(
         build_race_eve_features(races, rankings, past_entries),
         build_race_eve_features(races, rankings, entries),
+        activity_features=False,
     )
-    pd.testing.assert_frame_equal(forecast_upcoming_entries(races, rankings, entries), expected)
+    pd.testing.assert_frame_equal(
+        forecast_upcoming_entries(races, rankings, entries, few_races_correction=False), expected
+    )
+
+
+def test_output_holds_the_entries_only_without_finish_rank():
+    races, rankings = make_results(RESULT_DATES)
+    forecasts = forecast_upcoming_entries(races, rankings, make_upcoming(["2024-09-01"]))
+    assert forecasts["race_id"].unique().tolist() == ["vpc-0-1"]
+    assert "finish_rank" not in forecasts.columns
 
 
 def test_columns_of_the_entries_and_the_features_are_kept():

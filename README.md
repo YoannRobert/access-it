@@ -51,9 +51,10 @@ enchaîne l'extract, le transform et le load, renvoie le cache sur S3 et exporte
 de la base. Le workflow GitHub Actions `ETL and Forecasts` l'exécute automatiquement les
 lundis, mercredis et vendredis, le soir, puis enchaîne la prévision des courses à venir :
 lecture des listes d'engagés à partir du lendemain de la dernière course connue, prévision
-des places de chaque engagé (probabilités de victoire, de top 3, de top 5 et de top 10), puis
-envoi des engagés et des prévisions sur S3. La page Prévisions du tableau de bord affiche ces
-prévisions course par course. Le notebook
+des places de chaque engagé (probabilités de victoire, de top 3, de top 5 et de top 10),
+corrigée selon le nombre de courses récentes de chaque coureur, puis envoi des engagés et des
+prévisions sur S3. La page Prévisions du tableau de bord affiche ces prévisions course par
+course. Le notebook
 `notebooks/retroactive_forecasts_2026.ipynb` a envoyé une fois sur S3 les prévisions
 rétroactives de la saison 2026, une paire par semaine.
 Le notebook `notebooks/forecast_comparison_2026.ipynb` compare ces prévisions aux
