@@ -8,7 +8,8 @@ import pytest
 
 from access_it.features.examples import ACTIVITY_FEATURES, FEATURES
 from access_it.model.forecasts import (
-    PROBABILITY_COLUMNS, RANK_COLUMNS, forecast_place_probabilities, normalize_place_classes
+    PROBABILITY_COLUMNS, RANK_COLUMNS, RAW_PROBABILITY_COLUMNS,
+    forecast_place_probabilities, normalize_place_classes, recalibrate_place_probabilities,
 )
 
 
@@ -107,7 +108,7 @@ def test_all_dates_skipped_give_an_empty_table():
     forecasts = forecast_place_probabilities(make_history(["2020-01-01"], 20), entries)
     assert forecasts.empty
     assert forecasts.columns.tolist() == [
-        *entries.columns, *PROBABILITY_COLUMNS, *RANK_COLUMNS
+        *entries.columns, *PROBABILITY_COLUMNS, *RAW_PROBABILITY_COLUMNS, *RANK_COLUMNS
     ]
 
 
@@ -129,7 +130,9 @@ def test_output_keeps_the_columns_of_the_entries():
         make_history(["2024-10-01"], 12, seed=3).assign(race_id="a"),
     ], ignore_index=True).assign(category="A1")
     forecasts = forecast_place_probabilities(history, entries)
-    assert forecasts.columns.tolist() == [*entries.columns, *PROBABILITY_COLUMNS, *RANK_COLUMNS]
+    assert forecasts.columns.tolist() == [
+        *entries.columns, *PROBABILITY_COLUMNS, *RAW_PROBABILITY_COLUMNS, *RANK_COLUMNS
+    ]
     assert forecasts["race_id"].drop_duplicates().tolist() == ["a", "c", "b"]
     assert (forecasts.groupby("race_id")["rank_win"].diff().dropna() == 1).all()
     assert forecasts.index.tolist() == list(range(36))
@@ -186,3 +189,120 @@ def test_models_without_activity_features_ignore_them():
     pd.testing.assert_frame_equal(
         without[PROBABILITY_COLUMNS], changed[PROBABILITY_COLUMNS]
     )
+
+
+TARGETS_SIZES = [1, 3, 5, 10]
+UNIFORM_CLASSES = np.array([1, 2, 2, 5, 2]) / 12
+
+
+def class_probabilities(cumulative: np.ndarray) -> np.ndarray:
+    """Probabilities of the place classes from cumulative probabilities of the targets."""
+    nb_rows = len(cumulative)
+    return np.diff(np.column_stack([np.zeros(nb_rows), cumulative, np.ones(nb_rows)]), axis=1)
+
+
+def test_raw_probabilities_normalized_give_the_probabilities():
+    history = make_history(HISTORY_DATES, 20)
+    entries = make_history(["2024-10-01"], 15, seed=1)
+    forecasts = forecast_place_probabilities(history, entries)
+    raw_classes = class_probabilities(forecasts[RAW_PROBABILITY_COLUMNS].to_numpy())
+    normalized = normalize_place_classes(raw_classes).cumsum(axis=1)[:, :len(TARGETS_SIZES)]
+    np.testing.assert_allclose(normalized, forecasts[PROBABILITY_COLUMNS].to_numpy())
+
+
+
+def make_forecasts(dates: list[str], finished: bool = True) -> pd.DataFrame:
+    """Forecasts of one race of 12 riders per date, all with the same probabilities.
+
+    The riders rider00 to rider05 have no recent race, the others 8; when
+    finished, the riders with recent races take the first six places.
+    """
+    cumulative = UNIFORM_CLASSES.cumsum()[:len(TARGETS_SIZES)]
+    races = []
+    for race_date in dates:
+        races.append(pd.DataFrame({
+            "race_id": f"r{race_date}",
+            "race_date": race_date,
+            "rider_id": [f"rider{j:02d}" for j in range(12)],
+            "nb_races_used": [0] * 6 + [8] * 6,
+            "finish_rank": [7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6] if finished else np.nan,
+            **dict(zip(PROBABILITY_COLUMNS, cumulative)),
+            **dict(zip(RAW_PROBABILITY_COLUMNS, cumulative)),
+            **{rank: range(1, 13) for rank in RANK_COLUMNS},
+        }))
+    return pd.concat(races, ignore_index=True)
+
+
+PAST_DATES = ["2024-05-01", "2024-05-08"]
+
+
+def test_bin_overestimated_in_the_past_is_brought_down():
+    forecasts = pd.concat([make_forecasts(PAST_DATES), make_forecasts(["2024-06-01"], False)])
+    recalibrated = recalibrate_place_probabilities(forecasts, "2024-06-01", prior=0)
+    by_bin = recalibrated.groupby("nb_races_used")[PROBABILITY_COLUMNS].mean()
+    assert (by_bin.loc[0] < UNIFORM_CLASSES.cumsum()[:4]).all()
+    assert (by_bin.loc[8] > UNIFORM_CLASSES.cumsum()[:4]).all()
+
+
+def test_without_learning_rows_or_with_a_large_prior_the_raw_probabilities_are_normalized():
+    target = make_forecasts(["2024-06-01"], False)
+    expected = target[PROBABILITY_COLUMNS].to_numpy()
+    alone = recalibrate_place_probabilities(target, "2024-06-01", prior=0)
+    np.testing.assert_allclose(alone[PROBABILITY_COLUMNS].to_numpy(), expected)
+    with_past = recalibrate_place_probabilities(
+        pd.concat([make_forecasts(PAST_DATES), target]), "2024-06-01", prior=1e12
+    )
+    np.testing.assert_allclose(with_past[PROBABILITY_COLUMNS].to_numpy(), expected, atol=1e-9)
+
+
+def test_rows_outside_the_window_or_the_period_or_without_rank_are_not_learned():
+    target = make_forecasts(["2024-06-01"], False)
+    reference = recalibrate_place_probabilities(
+        pd.concat([make_forecasts(PAST_DATES), target]), "2024-06-01", prior=0
+    )
+    ignored = pd.concat([
+        make_forecasts(["2023-05-01"]),
+        make_forecasts(["2024-02-01"]),
+        make_forecasts(["2024-05-15"], False),
+    ]).assign(finish_rank=lambda df: df["finish_rank"].where(df["race_date"] != "2023-05-01", 1))
+    recalibrated = recalibrate_place_probabilities(
+        pd.concat([make_forecasts(PAST_DATES), ignored, target]), "2024-06-01", prior=0
+    )
+    pd.testing.assert_frame_equal(recalibrated, reference)
+
+
+def test_output_holds_the_rows_from_the_start_date_with_the_columns_of_the_forecasts():
+    forecasts = pd.concat([
+        make_forecasts(PAST_DATES),
+        make_forecasts(["2024-06-08"], False).assign(category="A1"),
+        make_forecasts(["2024-06-01"], False).assign(category="A1"),
+    ])
+    recalibrated = recalibrate_place_probabilities(forecasts, "2024-06-01")
+    assert recalibrated.columns.tolist() == forecasts.columns.tolist()
+    assert recalibrated["race_date"].unique().tolist() == [
+        pd.Timestamp("2024-06-01"), pd.Timestamp("2024-06-08")
+    ]
+    assert recalibrated.index.tolist() == list(range(24))
+    assert (recalibrated.groupby("race_id")["rank_win"].diff().dropna() == 1).all()
+    sums = recalibrated.groupby("race_id")[PROBABILITY_COLUMNS].sum().to_numpy()
+    np.testing.assert_allclose(sums, [TARGETS_SIZES] * 2)
+    pd.testing.assert_frame_equal(
+        recalibrated[RAW_PROBABILITY_COLUMNS],
+        forecasts[forecasts["race_date"] >= "2024-06-01"][RAW_PROBABILITY_COLUMNS]
+        .reset_index(drop=True),
+    )
+    empty = recalibrate_place_probabilities(forecasts, "2024-07-01")
+    assert empty.empty and empty.columns.tolist() == forecasts.columns.tolist()
+
+
+@pytest.mark.parametrize("kwargs, message", [
+    ({"window_months": 0}, "window_months must be at least 1, not 0"),
+    ({"prior": -1}, "prior must not be negative, not -1"),
+    ({"start_date": None}, "Missing start date: None"),
+    ({"window_months": 0, "prior": -1, "start_date": None}, "window_months must be at least 1"),
+    ({"prior": -1, "start_date": None}, "prior must not be negative"),
+])
+def test_invalid_recalibration_arguments_raise_in_order(kwargs, message):
+    arguments = {"start_date": "2024-06-01", **kwargs}
+    with pytest.raises(ValueError, match=message):
+        recalibrate_place_probabilities(make_forecasts(["2024-06-01"], False), **arguments)

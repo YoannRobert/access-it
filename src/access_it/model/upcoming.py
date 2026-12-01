@@ -33,7 +33,7 @@ from access_it.analytics.ranking_tools import check_at_least_one, to_datetime
 from access_it.features.entries import check_entries, select_forecast_entries
 from access_it.features.examples import ACTIVITY_FEATURES, FEATURES, build_race_eve_features
 from access_it.model.forecasts import (
-    PROBABILITY_COLUMNS, RANK_COLUMNS, forecast_place_probabilities
+    PROBABILITY_COLUMNS, RANK_COLUMNS, RAW_PROBABILITY_COLUMNS, forecast_place_probabilities
 )
 
 logger = logging.getLogger(__name__)
@@ -60,8 +60,9 @@ def forecast_upcoming_entries(
     Returns:
         The output of forecast_place_probabilities: the columns of the
         entries, then the FEATURES and the ACTIVITY_FEATURES of the examples
-        module, the PROBABILITY_COLUMNS and the RANK_COLUMNS; the races not forecast are
-        absent, and the table is empty (same columns) if no race is forecast.
+        module, the PROBABILITY_COLUMNS, the RAW_PROBABILITY_COLUMNS and the
+        RANK_COLUMNS; the races not forecast are absent, and the table is
+        empty (same columns) if no race is forecast.
 
     Raises:
         ValueError: If window_months is lower than 1, then if a race date of
@@ -70,7 +71,8 @@ def forecast_upcoming_entries(
     check_at_least_one(window_months, "window_months")
     empty = pd.DataFrame(
         columns=[
-            *entries.columns, *FEATURES, *ACTIVITY_FEATURES, *PROBABILITY_COLUMNS, *RANK_COLUMNS
+            *entries.columns, *FEATURES, *ACTIVITY_FEATURES, *PROBABILITY_COLUMNS,
+            *RAW_PROBABILITY_COLUMNS, *RANK_COLUMNS,
         ]
     )
     if entries.empty:

@@ -11,7 +11,7 @@ from access_it.features.examples import (
     ACTIVITY_FEATURES, FEATURES, build_race_eve_features
 )
 from access_it.model.forecasts import (
-    PROBABILITY_COLUMNS, RANK_COLUMNS, forecast_place_probabilities
+    PROBABILITY_COLUMNS, RANK_COLUMNS, RAW_PROBABILITY_COLUMNS, forecast_place_probabilities
 )
 from access_it.model.upcoming import forecast_upcoming_entries
 
@@ -49,7 +49,7 @@ def make_upcoming(dates: list[str]) -> pd.DataFrame:
 
 OUTPUT_COLUMNS = [
     "race_id", "race_date", "rider_id", "page_id", *FEATURES, *ACTIVITY_FEATURES,
-    *PROBABILITY_COLUMNS, *RANK_COLUMNS,
+    *PROBABILITY_COLUMNS, *RAW_PROBABILITY_COLUMNS, *RANK_COLUMNS,
 ]
 
 
