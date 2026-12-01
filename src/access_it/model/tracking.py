@@ -64,8 +64,12 @@ def _has_probabilities(forecasts: pd.DataFrame) -> bool:
     return not missing
 
 
-def _read_git_tags() -> dict[str, str]:
+def read_git_tags() -> dict[str, str]:
     """Commit of the Git repository of the working directory and whether it has changes.
+
+    Returns:
+        The GIT_TAGS: git_commit, the commit of HEAD, and git_dirty, "true"
+        if the repository has modified or untracked files, else "false".
 
     Raises:
         ValueError: If the working directory is not in a Git repository.
@@ -179,7 +183,7 @@ def log_evaluation_run(
     duplicated = sorted(set(extra_artifacts) & {LIST_METRICS_FILE, CALIBRATION_FILE})
     if duplicated:
         raise ValueError(f"Extra artifacts already logged: {duplicated}")
-    tags = _read_git_tags()
+    tags = read_git_tags()
     period = {
         "start_date": to_day(start_date, "start date").strftime("%Y-%m-%d"),
         "end_date": to_day(end_date, "end date").strftime("%Y-%m-%d"),
