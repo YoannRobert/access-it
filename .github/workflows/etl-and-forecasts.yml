@@ -40,6 +40,10 @@ jobs:
           AWS_REGION: ${{ secrets.AWS_REGION }}
           S3_BUCKET: ${{ secrets.S3_BUCKET }}
           STARTLISTS_URL: ${{ secrets.STARTLISTS_URL }}
+          MLFLOW_TRACKING_URI: https://yoannrobert-access-it-mlflow.hf.space
+          MLFLOW_TRACKING_TOKEN: ${{ secrets.HF_MLFLOW_TOKEN }}
+          MLFLOW_DISABLE_TELEMETRY: 'true'
+          MLFLOW_SPACE_ID: YoannRobert/access-it-mlflow
         run: python scripts/etl.py
 
       - name: Extract the entries of the upcoming races
@@ -62,3 +66,8 @@ jobs:
           python scripts/export_upcoming_entries_and_forecasts_to_s3_bucket.py \
             --entries "${{ runner.temp }}/entries.parquet" \
             --forecasts "${{ runner.temp }}/forecasts.parquet"
+
+      - name: Track the forecasts with MLflow
+        env: *etl_env
+        timeout-minutes: 20
+        run: python scripts/track_forecasts.py
