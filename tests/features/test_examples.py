@@ -3,7 +3,9 @@
 import pandas as pd
 import pytest
 
-from access_it.features.examples import FEATURES, MISSING_PLACE, build_race_eve_features
+from access_it.features.examples import (
+    ACTIVITY_FEATURES, FEATURES, MISSING_DAYS, MISSING_PLACE, build_race_eve_features
+)
 from access_it.features.ratings import rate_entries_on_race_eve
 
 
@@ -92,7 +94,9 @@ def test_output_keeps_the_columns_of_the_entries_then_the_features(make_tables, 
         ("f2", "2023-06-01", "b"), ("f1", "2023-06-01", "b"), ("f1", "2023-06-01", "a"),
     ]).assign(category="A1")
     features = build_race_eve_features(races, rankings, entries)
-    assert features.columns.tolist() == ["race_id", "race_date", "rider_id", "category", *FEATURES]
+    assert features.columns.tolist() == [
+        "race_id", "race_date", "rider_id", "category", *FEATURES, *ACTIVITY_FEATURES
+    ]
     assert features[["race_id", "rider_id"]].values.tolist() == [
         ["f1", "a"], ["f1", "b"], ["f2", "b"]
     ]
@@ -100,6 +104,67 @@ def test_output_keeps_the_columns_of_the_entries_then_the_features(make_tables, 
     assert features["race_date"].dtype == "datetime64[ns]"
     assert features[["nb_races_used", "nb_top_n"]].dtypes.tolist() == ["int64", "int64"]
     assert features[FEATURES[2:]].dtypes.tolist() == ["float64"] * 5
+    assert features[ACTIVITY_FEATURES].dtypes.tolist() == ["float64", "int64"]
+
+
+def activity_of(features: pd.DataFrame, race_id: str, rider_id: str) -> dict:
+    """Activity features of a rider entered in a race."""
+    row = features[(features["race_id"] == race_id) & (features["rider_id"] == rider_id)]
+    return row[ACTIVITY_FEATURES].iloc[0].to_dict()
+
+
+def test_days_since_last_result_use_all_the_history_but_not_the_race_day(
+        make_tables, make_entries
+    ):
+    races, rankings = make_tables([
+        ("r1", "2023-03-01", "a", 5),
+        ("r2", "2024-05-01", "a", 3),
+    ])
+    activity = activity_of(
+        build_race_eve_features(races, rankings, make_entries([("r2", "2024-05-01", "a")])),
+        "r2", "a",
+    )
+    assert activity["days_since_last_result"] == 427.0
+
+
+def test_rider_never_ranked_gets_missing_days_and_no_race_of_the_season(
+        make_tables, make_entries
+    ):
+    races, rankings = make_tables([("r1", "2023-04-01", "a", 1)])
+    activity = activity_of(
+        build_race_eve_features(races, rankings, make_entries([("f1", "2023-05-01", "z")])),
+        "f1", "z",
+    )
+    assert activity == {"days_since_last_result": MISSING_DAYS, "nb_races_season": 0}
+
+
+def test_races_of_the_season_count_the_results_since_january_1(make_tables, make_entries):
+    races, rankings = make_tables([
+        ("r1", "2023-12-10", "a", 2),
+        ("r2", "2024-02-01", "a", 4),
+        ("r3", "2024-03-01", "a", 1),
+        ("r4", "2024-03-01", "a", 6),
+    ])
+    activity = activity_of(
+        build_race_eve_features(races, rankings, make_entries([("f1", "2024-04-01", "a")])),
+        "f1", "a",
+    )
+    assert activity == {"days_since_last_result": 31.0, "nb_races_season": 3}
+
+
+def test_undated_race_of_a_later_season_is_ignored(make_tables, make_entries):
+    races, rankings = make_tables([("r1", "2023-04-01", "a", 1)])
+    races = pd.concat([
+        races, pd.DataFrame({"race_id": ["r9"], "race_date": [None], "season": [2024]})
+    ], ignore_index=True)
+    rankings = pd.concat([
+        rankings, pd.DataFrame({"race_id": ["r9"], "rider_id": ["a"], "finish_rank": [1]})
+    ], ignore_index=True)
+    activity = activity_of(
+        build_race_eve_features(races, rankings, make_entries([("f1", "2023-05-01", "a")])),
+        "f1", "a",
+    )
+    assert activity == {"days_since_last_result": 30.0, "nb_races_season": 1}
 
 
 @pytest.mark.parametrize("rows, kwargs, message", [

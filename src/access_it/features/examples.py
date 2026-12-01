@@ -16,7 +16,16 @@ The features feed the models of the model layer. Rules:
   without recent result gets MISSING_PLACE for both, worse than any place;
 - the rating is the OpenSkill rating on the eve of the race, given by
   rate_entries_on_race_eve of the ratings module with its default settings
-  (see its docstring).
+  (see its docstring);
+- the activity is computed from all the results of the history, without
+  window, strictly before the day of the race (its races are excluded); the
+  results whose race date is missing are ignored (only possible after the
+  season of the last entry, the dates of the previous seasons being checked
+  by rate_entries_on_race_eve); days_since_last_result is the number of days
+  from the last result to the day of the race, MISSING_DAYS for a rider never
+  ranked before, worse than any real value; nb_races_season is the number of
+  results from January 1 of the year of the race to its eve, without cap
+  (two races of the same day count twice).
 
 The computation is free of any Streamlit dependency.
 """
@@ -24,12 +33,14 @@ The computation is free of any Streamlit dependency.
 import pandas as pd
 
 from access_it.analytics.ranking_tools import (
-    check_recent_form_arguments, select_recent_results, summarize_top_n
+    check_recent_form_arguments, select_recent_results, summarize_top_n, to_datetime
 )
 from access_it.features.ratings import rate_entries_on_race_eve
 
 FEATURES = ["nb_races_used", "nb_top_n", "top_n_rate", "mu", "sigma", "best_place", "mean_place"]
+ACTIVITY_FEATURES = ["days_since_last_result", "nb_races_season"]
 MISSING_PLACE = 100
+MISSING_DAYS = 9999
 
 
 def build_race_eve_features(
@@ -40,7 +51,7 @@ def build_race_eve_features(
         last_races: int = 10,
         window_months: int = 12
     ) -> pd.DataFrame:
-    """Recent form, rating and places of the riders entered in each race, on the eve of the race.
+    """Recent form, rating, places and activity of the riders entered in each race, on its eve.
 
     See the module docstring for the rules.
 
@@ -56,8 +67,10 @@ def build_race_eve_features(
     Returns:
         The columns of the entries (race_date as datetime64[ns]), then the
         FEATURES: nb_races_used and nb_top_n (integers), top_n_rate, mu,
-        sigma, best_place and mean_place (floats); sorted by race date,
-        race_id and rider_id, with the index reset.
+        sigma, best_place and mean_place (floats), and the
+        ACTIVITY_FEATURES: days_since_last_result (float) and
+        nb_races_season (integer); sorted by race date, race_id and
+        rider_id, with the index reset.
 
     Raises:
         ValueError: If top_n is not between 1 and MAX_TOP_N, then if
@@ -86,8 +99,61 @@ def build_race_eve_features(
             .reset_index()
         )
         features.append(day_entries.merge(form, on="rider_id").merge(places, on="rider_id"))
-    return (
+    features = (
         pd.concat(features)
         .sort_values(["race_date", "race_id", "rider_id"])
         .reset_index(drop=True)[[*entries.columns, *FEATURES]]
+    )
+    return _add_activity_features(races, rankings, features)
+
+
+def _add_activity_features(
+        races: pd.DataFrame,
+        rankings: pd.DataFrame,
+        features: pd.DataFrame
+    ) -> pd.DataFrame:
+    """Features with the ACTIVITY_FEATURES of each rider entered, on the eve of the race.
+
+    See the module docstring for the rules.
+
+    Args:
+        races: Race table.
+        rankings: Ranking table.
+        features: Rows of build_race_eve_features, with race_date as
+            datetime64[ns] and a reset index.
+
+    Returns:
+        The features, then the ACTIVITY_FEATURES.
+    """
+    results = (
+        rankings[["race_id", "rider_id"]]
+        .merge(races[["race_id", "race_date"]], on="race_id")
+        .assign(result_date=lambda df: to_datetime(df["race_date"]))
+        .dropna(subset=["result_date"])
+        .sort_values(["result_date", "rider_id"])
+    )
+    results["nb_results"] = results.groupby("rider_id").cumcount() + 1
+    results = results.drop_duplicates(["rider_id", "result_date"], keep="last")[
+        ["rider_id", "result_date", "nb_results"]
+    ]
+    eve = features[["rider_id", "race_date"]].assign(
+        season_start=lambda df: df["race_date"].dt.to_period("Y").dt.start_time
+        .astype("datetime64[ns]")
+    ).reset_index()
+
+    def last_result_before(key: str) -> pd.DataFrame:
+        """Last result of each rider strictly before the date of the given column."""
+        return pd.merge_asof(
+            eve.sort_values(key), results, left_on=key, right_on="result_date",
+            by="rider_id", allow_exact_matches=False,
+        ).set_index("index").sort_index()
+
+    before_race = last_result_before("race_date")
+    before_season = last_result_before("season_start")
+    return features.assign(
+        days_since_last_result=(features["race_date"] - before_race["result_date"]).dt.days
+        .fillna(MISSING_DAYS).astype(float),
+        nb_races_season=(
+            before_race["nb_results"].fillna(0) - before_season["nb_results"].fillna(0)
+        ).astype(int),
     )

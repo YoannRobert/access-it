@@ -12,9 +12,10 @@ pages). Rules:
   default settings;
 - the probabilities and the ranks are given by forecast_place_probabilities
   of the forecasts module, with the same window_months (see its docstring);
-  the features of the entries are kept in the output, to explain the
-  forecasts; a date whose training window lacks a place class is not
-  forecast, and its races are absent from the output;
+  the features of the entries (the FEATURES and the ACTIVITY_FEATURES of the
+  examples module) are kept in the output, to explain the forecasts; a date
+  whose training window lacks a place class is not forecast, and its races
+  are absent from the output;
 - a forecast error must not stop the other forecasts: an empty table of
   entries gives an empty output (logged as an information), and a history
   that cannot be selected (no race in the window, missing race date in the
@@ -29,7 +30,7 @@ import pandas as pd
 
 from access_it.analytics.ranking_tools import check_at_least_one, to_datetime
 from access_it.features.entries import check_entries, select_forecast_entries
-from access_it.features.examples import FEATURES, build_race_eve_features
+from access_it.features.examples import ACTIVITY_FEATURES, FEATURES, build_race_eve_features
 from access_it.model.forecasts import (
     PROBABILITY_COLUMNS, RANK_COLUMNS, forecast_place_probabilities
 )
@@ -57,8 +58,8 @@ def forecast_upcoming_entries(
 
     Returns:
         The output of forecast_place_probabilities: the columns of the
-        entries, then the FEATURES of the examples module, the
-        PROBABILITY_COLUMNS and the RANK_COLUMNS; the races not forecast are
+        entries, then the FEATURES and the ACTIVITY_FEATURES of the examples
+        module, the PROBABILITY_COLUMNS and the RANK_COLUMNS; the races not forecast are
         absent, and the table is empty (same columns) if no race is forecast.
 
     Raises:
@@ -67,7 +68,9 @@ def forecast_upcoming_entries(
     """
     check_at_least_one(window_months, "window_months")
     empty = pd.DataFrame(
-        columns=[*entries.columns, *FEATURES, *PROBABILITY_COLUMNS, *RANK_COLUMNS]
+        columns=[
+            *entries.columns, *FEATURES, *ACTIVITY_FEATURES, *PROBABILITY_COLUMNS, *RANK_COLUMNS
+        ]
     )
     if entries.empty:
         logger.info("No entries to forecast")

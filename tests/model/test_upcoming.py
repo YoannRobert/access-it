@@ -7,7 +7,9 @@ import pandas as pd
 import pytest
 
 from access_it.features.entries import select_forecast_entries
-from access_it.features.examples import FEATURES, build_race_eve_features
+from access_it.features.examples import (
+    ACTIVITY_FEATURES, FEATURES, build_race_eve_features
+)
 from access_it.model.forecasts import (
     PROBABILITY_COLUMNS, RANK_COLUMNS, forecast_place_probabilities
 )
@@ -46,7 +48,8 @@ def make_upcoming(dates: list[str]) -> pd.DataFrame:
 
 
 OUTPUT_COLUMNS = [
-    "race_id", "race_date", "rider_id", "page_id", *FEATURES, *PROBABILITY_COLUMNS, *RANK_COLUMNS
+    "race_id", "race_date", "rider_id", "page_id", *FEATURES, *ACTIVITY_FEATURES,
+    *PROBABILITY_COLUMNS, *RANK_COLUMNS,
 ]
 
 
