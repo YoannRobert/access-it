@@ -125,6 +125,22 @@ def test_artifacts_of_the_run(client, tmp_path, with_probabilities):
         assert artifacts == [LIST_METRICS_FILE]
 
 
+def test_extra_tags_and_artifacts_of_the_run(client, tmp_path):
+    table = pd.DataFrame({"race_id": ["r1", "r2"], "value": [1.5, None]})
+    run_id = log_run(
+        race_forecast("r1"), extra_tags={"fingerprint": "abc"},
+        extra_artifacts={"races.csv": table},
+    )
+    run = client.get_run(run_id)
+    assert run.data.tags["fingerprint"] == "abc"
+    assert re.fullmatch(r"[0-9a-f]{40}", run.data.tags["git_commit"])
+    artifacts = [artifact.path for artifact in client.list_artifacts(run_id)]
+    assert sorted(artifacts) == [CALIBRATION_FILE, LIST_METRICS_FILE, "races.csv"]
+    path = client.download_artifacts(run_id, "races.csv", str(tmp_path))
+    with open(path) as file:
+        assert file.read() == table.to_csv(index=False)
+
+
 def test_only_the_races_evaluated_are_counted(client):
     forecasts = pd.concat([
         race_forecast("r1"),
@@ -143,6 +159,11 @@ def test_only_the_races_evaluated_are_counted(client):
     ({"params": {"months": 4}}, False, "Reserved parameters"),
     ({"start_date": "2030-01-01", "end_date": "2030-12-31"}, False, "No race evaluated"),
     ({"extra_metrics": {"nb_races": 1.0}}, False, "Extra metrics already computed"),
+    ({"extra_tags": {"git_commit": "abc"}}, False, "Extra tags already set"),
+    ({"extra_artifacts": {LIST_METRICS_FILE: pd.DataFrame()}}, False,
+     "Extra artifacts already logged"),
+    ({"extra_artifacts": {CALIBRATION_FILE: pd.DataFrame()}}, False,
+     "Extra artifacts already logged"),
     ({}, True, "not in a Git repository"),
 ])
 def test_errors_raise_without_run(client, tmp_path, monkeypatch, kwargs, outside_git, message):

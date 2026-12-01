@@ -13,7 +13,9 @@ Rules:
   forecasts have the PROBABILITY_COLUMNS, the number of races evaluated
   (nb_races) and the number of rows (nb_rows); the forecasts have all the
   PROBABILITY_COLUMNS or none of them (the baseline only gives ranks);
-- extra metrics may be added, under names that are not computed;
+- extra metrics may be added, under names that are not computed; extra
+  tags, under names other than GIT_TAGS; extra tables, logged as CSV files
+  under names other than LIST_METRICS_FILE and CALIBRATION_FILE;
 - the parameters are those given, plus the period (PERIOD_PARAMS):
   start_date and end_date as YYYY-MM-DD, months as the months joined by
   commas, or "all" without months; the given parameters cannot use these
@@ -47,6 +49,7 @@ from access_it.model.target_metrics import (
 PERIOD_PARAMS = ["start_date", "end_date", "months"]
 LIST_METRICS_FILE = "list_metrics.csv"
 CALIBRATION_FILE = "calibration.csv"
+GIT_TAGS = ["git_commit", "git_dirty"]
 
 
 def _has_probabilities(forecasts: pd.DataFrame) -> bool:
@@ -118,7 +121,9 @@ def log_evaluation_run(
         start_date: str | pd.Timestamp,
         end_date: str | pd.Timestamp,
         months: Sequence[int] | None = None,
-        extra_metrics: Mapping[str, float] | None = None
+        extra_metrics: Mapping[str, float] | None = None,
+        extra_tags: Mapping[str, str] | None = None,
+        extra_artifacts: Mapping[str, pd.DataFrame] | None = None
     ) -> str:
     """Evaluate the forecasts on a period and log the evaluation as an MLflow run.
 
@@ -138,6 +143,9 @@ def log_evaluation_run(
             them.
         extra_metrics: Metrics computed by the caller, logged with the
             others.
+        extra_tags: Tags set by the caller, set with the GIT_TAGS.
+        extra_artifacts: Tables of the caller by file name, logged as CSV
+            files (without index) with the other artifacts.
 
     Returns:
         The id of the run.
@@ -147,8 +155,10 @@ def log_evaluation_run(
             the period is invalid (see select_evaluated_forecasts), then if
             no race is evaluated, then if only some of the
             PROBABILITY_COLUMNS are present, then if an extra metric has the
-            name of a computed one, then if the working directory is not in a
-            Git repository.
+            name of a computed one, then if an extra tag has the name of one
+            of the GIT_TAGS, then if an extra artifact has the name of
+            LIST_METRICS_FILE or CALIBRATION_FILE, then if the working
+            directory is not in a Git repository.
     """
     reserved = sorted(set(params) & set(PERIOD_PARAMS))
     if reserved:
@@ -161,6 +171,14 @@ def log_evaluation_run(
     duplicated = sorted(set(extra_metrics) & set(metrics))
     if duplicated:
         raise ValueError(f"Extra metrics already computed: {duplicated}")
+    extra_tags = dict(extra_tags or {})
+    duplicated = sorted(set(extra_tags) & set(GIT_TAGS))
+    if duplicated:
+        raise ValueError(f"Extra tags already set: {duplicated}")
+    extra_artifacts = dict(extra_artifacts or {})
+    duplicated = sorted(set(extra_artifacts) & {LIST_METRICS_FILE, CALIBRATION_FILE})
+    if duplicated:
+        raise ValueError(f"Extra artifacts already logged: {duplicated}")
     tags = _read_git_tags()
     period = {
         "start_date": to_day(start_date, "start date").strftime("%Y-%m-%d"),
@@ -170,7 +188,7 @@ def log_evaluation_run(
     load_dotenv()
     mlflow.set_experiment(experiment_name)
     with mlflow.start_run(run_name=run_name) as run:
-        mlflow.set_tags(tags)
+        mlflow.set_tags({**tags, **extra_tags})
         mlflow.log_params({**params, **period})
         mlflow.log_metrics({**metrics, **extra_metrics})
         mlflow.log_text(compute_list_metrics(evaluated).to_csv(index=False), LIST_METRICS_FILE)
@@ -178,4 +196,6 @@ def log_evaluation_run(
             mlflow.log_text(
                 compute_calibration(evaluated).to_csv(index=False), CALIBRATION_FILE
             )
+        for file_name, table in extra_artifacts.items():
+            mlflow.log_text(table.to_csv(index=False), file_name)
     return run.info.run_id
