@@ -16,7 +16,7 @@ prévision automatique des courses à venir, suivi des modèles, puis, à venir,
 | Base PostgreSQL et snapshots S3 | fonctionnel |
 | Exécution programmée de l'ETL et de la prévision (GitHub Actions, lundi, mercredi et vendredi soir) | fonctionnel |
 | Modèle de prévision (OpenSkill, XGBoost) et prévision des courses à venir | fonctionnel |
-| Suivi des modèles (MLflow) sur un Space Hugging Face privé | fonctionnel |
+| Suivi des modèles (MLflow) sur un Space Hugging Face privé, dont le suivi des prévisions publiées en conditions réelles | fonctionnel |
 | Tableau de bord (Streamlit) sur Hugging Face Spaces, dont la page Prévisions | fonctionnel ([ouvrir le tableau de bord](https://yoannrobert-access-it.hf.space/)) |
 | API (FastAPI) | à venir |
 
@@ -43,6 +43,9 @@ flowchart LR
     FC --> UF
     S3 --> NB[Notebook de<br/>modélisation]
     NB -- runs --> MF[Serveur MLflow<br/>Space privé]
+    UF --> TR[Suivi des<br/>prévisions]
+    P --> TR
+    TR -- runs --> MF
     MF --> NM[(Projet Neon dédié<br/>base et artefacts)]
 ```
 
@@ -59,7 +62,7 @@ course. Le notebook
 rétroactives de la saison 2026, une paire par semaine.
 Le notebook `notebooks/forecast_comparison_2026.ipynb` compare ces prévisions aux
 classements officiels : sur 282 courses, le vainqueur figure dans la liste de 10 du modèle
-dans 57 % des cas, contre 47 % pour la baseline, sans écart significatif avec une prévision
+dans 54 % des cas, contre 47 % pour la baseline, sans écart significatif avec une prévision
 faite à partir des seuls classés.
 
 Les évaluations du notebook `notebooks/modelling.ipynb` sont enregistrées sur un serveur
@@ -69,6 +72,15 @@ métriques par course et sa calibration. Le serveur tourne sur un Space Hugging 
 joignable seulement avec un jeton ; sa base et ses artefacts sont dans un projet Neon dédié,
 distinct de celui de l'ETL. Son code est dans `app/mlflow/`, déployé par le workflow
 `Sync MLflow Space`.
+
+Le dernier step du workflow `ETL and Forecasts` suit les prévisions publiées sur ce serveur
+(`scripts/track_forecasts.py`, module `access_it.model.forecast_tracking`) : chaque paire
+d'engagés et de prévisions du bucket reçoit un run, avec ses deux fichiers en artefacts, et
+chaque saison reçoit un nouveau run dès que ses courses évaluées changent. Cette évaluation en
+conditions réelles reprend la mesure du notebook de comparaison (module
+`access_it.model.real_conditions`) : prévision publiée la plus récente avant la course,
+classés non engagés retirés, rangs recalculés, engagés non classés gardés, courses de plus de
+20 engagés classés, avec la baseline approchée en regard.
 
 ### Sources
 
@@ -164,6 +176,7 @@ versionné). Toutes sont obligatoires.
 | `MLFLOW_TRACKING_URI` | facultative, pour le suivi des modèles : adresse du serveur MLflow (`https://yoannrobert-access-it-mlflow.hf.space`) |
 | `MLFLOW_TRACKING_TOKEN` | facultative, pour le suivi des modèles : jeton Hugging Face à portée fine, en lecture sur le Space MLflow |
 | `MLFLOW_DISABLE_TELEMETRY` | facultative : `true` pour couper l'envoi de statistiques d'usage de MLflow |
+| `MLFLOW_SPACE_ID` | facultative, définie par le workflow : identifiant du Space MLflow (`YoannRobert/access-it-mlflow`) à réveiller avant le suivi des prévisions ; demande un jeton en écriture sur ce Space |
 
 Une base PostgreSQL locale peut être lancée avec Docker pour les essais (voir
 `local_db_dev/README.md`) :
@@ -189,6 +202,7 @@ Toutes les commandes se lancent depuis la racine du dépôt.
 | `python scripts/extract_upcoming_entries.py` | engagés des courses à venir, à partir du lendemain de la dernière course (`--start-date`, `--output FICHIER`) |
 | `python scripts/forecast_upcoming_races.py --entries FICHIER` | prévision des places des engagés (`--output FICHIER`) ; demande l'extra `ml` |
 | `python scripts/export_upcoming_entries_and_forecasts_to_s3_bucket.py --entries FICHIER --forecasts FICHIER` | envoi des engagés et des prévisions sur S3 (200 de chaque sorte conservés) |
+| `python scripts/track_forecasts.py` | suivi des prévisions publiées et de leur évaluation en conditions réelles avec MLflow ; demande l'extra `ml` |
 | `python scripts/check_startlist_matches.py` | contrôle des identifications de secours des listes d'engagés (lecture seule) |
 | `python scripts/prune_stale_rows.py` | simulation du nettoyage des coureurs obsolètes ; `--apply` pour supprimer |
 | `python -m access_it.etl.load.schema {create,drop,reset}` | création, suppression ou réinitialisation des tables |
