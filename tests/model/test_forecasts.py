@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from access_it.features.examples import FEATURES
+from access_it.features.examples import ACTIVITY_FEATURES, FEATURES
 from access_it.model.forecasts import (
     PROBABILITY_COLUMNS, RANK_COLUMNS, forecast_place_probabilities, normalize_place_classes
 )
@@ -15,9 +15,12 @@ from access_it.model.forecasts import (
 def make_history(dates: list[str], nb_riders: int, seed: int = 0) -> pd.DataFrame:
     """One race per date, its riders ranked in the order of features drawn with a fixed seed."""
     rng = np.random.default_rng(seed)
+    activity_rng = np.random.default_rng(seed + 1)
     races = []
     for i, race_date in enumerate(dates):
         features = pd.DataFrame(rng.random((nb_riders, len(FEATURES))), columns=FEATURES)
+        activity = activity_rng.random((nb_riders, len(ACTIVITY_FEATURES)))
+        features[ACTIVITY_FEATURES] = activity
         races.append(features.assign(
             race_id=f"r{i}",
             race_date=race_date,
@@ -25,7 +28,7 @@ def make_history(dates: list[str], nb_riders: int, seed: int = 0) -> pd.DataFram
             finish_rank=features["mu"].rank(ascending=False, method="first").astype(int),
         ))
     return pd.concat(races, ignore_index=True)[
-        ["race_id", "race_date", "rider_id", "finish_rank", *FEATURES]
+        ["race_id", "race_date", "rider_id", "finish_rank", *FEATURES, *ACTIVITY_FEATURES]
     ]
 
 
@@ -67,8 +70,8 @@ def test_probabilities_are_cumulative_and_sum_to_the_targets():
 def test_ranks_follow_decreasing_probabilities_then_rider_id():
     history = make_history(HISTORY_DATES, 20)
     entries = make_history(["2024-10-01"], 15, seed=1)
-    entries.loc[entries["rider_id"] == "rider01", FEATURES] = (
-        entries.loc[entries["rider_id"] == "rider00", FEATURES].to_numpy()
+    entries.loc[entries["rider_id"] == "rider01", [*FEATURES, *ACTIVITY_FEATURES]] = (
+        entries.loc[entries["rider_id"] == "rider00", [*FEATURES, *ACTIVITY_FEATURES]].to_numpy()
     )
     forecasts = forecast_place_probabilities(history, entries)
     for probability, rank in zip(PROBABILITY_COLUMNS, RANK_COLUMNS):
@@ -159,3 +162,27 @@ def test_errors_raise_in_order(kwargs, missing_rank, message):
         history.loc[0, "finish_rank"] = None
     with pytest.raises(ValueError, match=message):
         forecast_place_probabilities(history, history.iloc[0:0], **kwargs)
+
+
+def test_models_use_the_activity_features_by_default():
+    history = make_history(HISTORY_DATES, 20)
+    entries = make_history(["2024-10-01"], 15, seed=1).drop(columns=ACTIVITY_FEATURES)
+    with pytest.raises(KeyError):
+        forecast_place_probabilities(history, entries)
+
+
+def test_models_without_activity_features_ignore_them():
+    history = make_history(HISTORY_DATES, 20)
+    entries = make_history(["2024-10-01"], 15, seed=1)
+    without = forecast_place_probabilities(
+        history.drop(columns=ACTIVITY_FEATURES), entries.drop(columns=ACTIVITY_FEATURES),
+        activity_features=False,
+    )
+    changed = forecast_place_probabilities(
+        history.assign(**{feature: 0.5 for feature in ACTIVITY_FEATURES}),
+        entries.assign(**{feature: 0.5 for feature in ACTIVITY_FEATURES}),
+        activity_features=False,
+    )
+    pd.testing.assert_frame_equal(
+        without[PROBABILITY_COLUMNS], changed[PROBABILITY_COLUMNS]
+    )

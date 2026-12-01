@@ -11,7 +11,8 @@ pages). Rules:
   from two calls of build_race_eve_features of the examples module, with its
   default settings;
 - the probabilities and the ranks are given by forecast_place_probabilities
-  of the forecasts module, with the same window_months (see its docstring);
+  of the forecasts module, with the same window_months and its default
+  activity features (see its docstring);
   the features of the entries (the FEATURES and the ACTIVITY_FEATURES of the
   examples module) are kept in the output, to explain the forecasts; a date
   whose training window lacks a place class is not forecast, and its races

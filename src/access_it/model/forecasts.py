@@ -8,7 +8,8 @@ The forecast is made by a multiclass XGBoost model on place classes. Rules:
 - one model is trained per date of the entries (the races of the same day
   share it), on the rows of the history held from the date minus
   window_months (included) to the eve of the date: no race uses a result of
-  its own day; the features are the FEATURES of the examples module; the
+  its own day; the features are the FEATURES of the examples module, and its
+  ACTIVITY_FEATURES when activity_features is True (the default); the
   training rows are sorted by race date, race_id and rider_id, so that the
   models do not depend on the order of the history (the trees of XGBoost
   change with the order of the rows);
@@ -36,7 +37,7 @@ from xgboost import XGBClassifier
 
 from access_it.analytics.ranking_tools import check_at_least_one, to_datetime
 from access_it.features.entries import check_entries
-from access_it.features.examples import FEATURES
+from access_it.features.examples import ACTIVITY_FEATURES, FEATURES
 
 logger = logging.getLogger(__name__)
 
@@ -91,7 +92,8 @@ def normalize_place_classes(probabilities: np.ndarray) -> np.ndarray:
 def forecast_place_probabilities(
         history: pd.DataFrame,
         entries: pd.DataFrame,
-        window_months: int = 12
+        window_months: int = 12,
+        activity_features: bool = True
     ) -> pd.DataFrame:
     """Probability and rank of each rider entered to win, make the podium, the top 5 or the top 10.
 
@@ -100,12 +102,17 @@ def forecast_place_probabilities(
     Args:
         history: Rows used to train the models: one row per past race and
             ranked rider, with race_id, race_date, rider_id, finish_rank and
-            the FEATURES, as returned by build_race_eve_features.
+            the FEATURES (and the ACTIVITY_FEATURES when activity_features is
+            True), as returned by build_race_eve_features.
         entries: Rows to forecast: one row per race and rider entered, with
-            race_id, race_date, rider_id and the FEATURES; any other column
-            is kept.
+            race_id, race_date, rider_id and the FEATURES (and the
+            ACTIVITY_FEATURES when activity_features is True); any other
+            column is kept.
         window_months: Length of the training window before each date, at
             least 1.
+        activity_features: Whether the models also use the ACTIVITY_FEATURES
+            of the examples module; False gives the models without them,
+            kept to rerun the modelling notebook.
 
     Returns:
         The columns of the entries (race_date as datetime64[ns]), then the
@@ -122,6 +129,7 @@ def forecast_place_probabilities(
     """
     check_at_least_one(window_months, "window_months")
     check_entries(entries)
+    features = [*FEATURES, *ACTIVITY_FEATURES] if activity_features else FEATURES
     if history["finish_rank"].isna().any():
         raise ValueError("Missing finish ranks in the history")
     history = history.assign(
@@ -142,8 +150,8 @@ def forecast_place_probabilities(
             skipped_dates.append(race_date.date().isoformat())
             continue
         model = XGBClassifier(**XGB_PARAMS)
-        model.fit(train[FEATURES], train["place_class"])
-        day_classes = model.predict_proba(day_entries[FEATURES])
+        model.fit(train[features], train["place_class"])
+        day_classes = model.predict_proba(day_entries[features])
         day_probabilities = np.empty((len(day_entries), len(TARGETS)))
         for positions in day_entries.groupby("race_id").indices.values():
             normalized = normalize_place_classes(day_classes[positions])
