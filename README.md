@@ -5,8 +5,8 @@ de la catégorie **Access** (Access 1 à Access 4, Fédération française de cy
 pour les régions **Bretagne** et **Pays de la Loire**.
 
 Le projet couvre toute la chaîne d'un projet de données : collecte (scraping et API),
-ETL exécuté automatiquement, base de données, tableau de bord, modèle de machine learning et
-prévision automatique des courses à venir, suivi des modèles, puis, à venir, API.
+ETL exécuté automatiquement, base de données, tableau de bord, modèle de machine learning,
+prévision automatique des courses à venir et suivi des modèles.
 
 ## État d'avancement
 
@@ -14,11 +14,10 @@ prévision automatique des courses à venir, suivi des modèles, puis, à venir,
 |---|---|
 | Collecte des données et ETL (extract, transform, load) | fonctionnel |
 | Base PostgreSQL et snapshots S3 | fonctionnel |
-| Exécution programmée de l'ETL et de la prévision (GitHub Actions, lundi, mercredi et vendredi soir) | fonctionnel |
+| Exécution programmée de l'ETL et de la prévision (GitHub Actions, lundi, mercredi et vendredi) | fonctionnel |
 | Modèle de prévision (OpenSkill, XGBoost) et prévision des courses à venir | fonctionnel |
 | Suivi des modèles (MLflow) sur un Space Hugging Face privé, dont le suivi des prévisions publiées en conditions réelles | fonctionnel |
 | Tableau de bord (Streamlit) sur Hugging Face Spaces, dont la page Prévisions | fonctionnel ([ouvrir le tableau de bord](https://yoannrobert-access-it.hf.space/)) |
-| API (FastAPI) | à venir |
 
 ## Architecture
 
@@ -52,7 +51,7 @@ flowchart LR
 L'ETL complet (`scripts/etl.py`) récupère d'abord les pages du cache archivées sur S3, puis
 enchaîne l'extract, le transform et le load, renvoie le cache sur S3 et exporte un snapshot
 de la base. Le workflow GitHub Actions `ETL and Forecasts` l'exécute automatiquement les
-lundis, mercredis et vendredis, le soir, puis enchaîne la prévision des courses à venir :
+lundis, mercredis et vendredis, puis enchaîne la prévision des courses à venir :
 lecture des listes d'engagés à partir du lendemain de la dernière course connue, prévision
 des places de chaque engagé (probabilités de victoire, de top 3, de top 5 et de top 10),
 corrigée selon le nombre de courses récentes de chaque coureur, puis envoi des engagés et des
@@ -253,6 +252,21 @@ Le lint utilise ruff, avec les règles et la version fixées dans `pyproject.tom
 ```bash
 ruff check .
 ```
+
+## Pistes
+
+Points reportés, sans date prévue :
+
+- dette à faible priorité :
+  - le load ne supprime jamais une course ni un résultat absents des fichiers Parquet, et ne
+    met pas à jour les lignes existantes de `races` et `rankings` : une course recatégorisée ou
+    retirée par le transform reste inchangée dans la base ;
+  - `select_recent_results` ignore, sans le signaler, une course dont la date manque ;
+  - `check_entries` ne contrôle pas qu'un engagé a un `rider_id` ;
+- page Prévisions du tableau de bord : afficher le résultat réel à côté des prévisions des
+  courses passées ;
+- tests de l'export : mettre en commun les faux clients S3 (`FakeS3Client`), aujourd'hui copiés
+  dans plusieurs fichiers de test.
 
 ## Licence
 

@@ -32,9 +32,10 @@ st.markdown(
 Les chances de victoire, de podium, de top 5 et de top 10 sont calculées par un modèle
 d'apprentissage automatique à partir des résultats enregistrés. Les engagés proviennent des
 listes publiées avant chaque course ; seuls ceux reconnus dans les résultats sont pris en
-compte. Les prévisions sont mises à jour trois soirs par semaine. Celles de la saison 2026 ont
-été calculées après coup, avec les seuls résultats connus la veille de chaque course. Une
-prévision n'est jamais une certitude.
+compte. Les prévisions sont mises à jour trois fois par semaine ; celles des courses du
+week-end sont en général en ligne le samedi matin. Celles de la saison 2026 ont été calculées
+après coup, avec les seuls résultats connus la veille de chaque course. Une prévision n'est
+jamais une certitude.
 
 ### Limites
 
