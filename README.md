@@ -1,5 +1,7 @@
 # Access it!
 
+[![Tests](https://github.com/YoannRobert/access-it/actions/workflows/tests.yml/badge.svg)](https://github.com/YoannRobert/access-it/actions/workflows/tests.yml)
+
 Projet personnel de prévision des résultats des courses cyclistes amateurs françaises
 de la catégorie **Access** (Access 1 à Access 4, Fédération française de cyclisme),
 pour les régions **Bretagne** et **Pays de la Loire**.
@@ -18,6 +20,7 @@ prévision automatique des courses à venir et suivi des modèles.
 | Modèle de prévision (OpenSkill, XGBoost) et prévision des courses à venir | fonctionnel |
 | Suivi des modèles (MLflow) sur un Space Hugging Face privé, dont le suivi des prévisions publiées en conditions réelles | fonctionnel |
 | Tableau de bord (Streamlit) sur Hugging Face Spaces, dont la page Prévisions | fonctionnel ([ouvrir le tableau de bord](https://yoannrobert-access-it.hf.space/)) |
+| Intégration continue des tests et du lint (GitHub Actions) | fonctionnel |
 
 ## Architecture
 
@@ -252,6 +255,12 @@ Le lint utilise ruff, avec les règles et la version fixées dans `pyproject.tom
 ```bash
 ruff check .
 ```
+
+Le workflow GitHub Actions « Tests » (`.github/workflows/tests.yml`) lance le lint puis les
+tests unitaires (hors test de non-régression) sur Python 3.12, avec les extras `dev`, `ml` et
+`dashboard`, à chaque push et à chaque pull request sur `main`, et à la demande. Les tests
+n'ont besoin ni du fichier `.env` ni du réseau. Le test de non-régression reste à lancer en
+local, car ses entrées figées ne sont pas dans le dépôt.
 
 ## Pistes
 
