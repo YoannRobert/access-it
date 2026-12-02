@@ -16,7 +16,7 @@ def configure_logging() -> None:
 
 configure_logging()
 
-st.set_page_config(page_title="Access it!")
+st.set_page_config(page_title="Access it!", layout="wide")
 
 about_page = st.Page("views/about.py", title="À propos", url_path="about")
 pages = [
